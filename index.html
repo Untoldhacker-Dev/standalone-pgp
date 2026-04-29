@@ -177,6 +177,79 @@
       overflow-y: auto;
       margin: 0.8rem 0;
     }
+
+    /* MODAL STYLES */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      animation: fadeIn 0.2s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .modal {
+      background: white;
+      border-radius: 1.8rem;
+      padding: 2rem;
+      max-width: 600px;
+      width: 90%;
+      box-shadow: 0 30px 50px rgba(0,0,0,0.3);
+      position: relative;
+    }
+    .modal h3 {
+      font-size: 1.5rem;
+      margin-bottom: 1.2rem;
+      font-weight: 600;
+    }
+    .modal-close {
+      position: absolute;
+      top: 1.2rem;
+      right: 1.5rem;
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      color: #64748b;
+      box-shadow: none;
+      padding: 0.2rem 0.5rem;
+    }
+    .modal-close:hover {
+      color: #0f172a;
+      background: #f1f5f9;
+      border-radius: 0.5rem;
+    }
+    .modal textarea {
+      min-height: 180px;
+    }
+    .modal .file-upload-area {
+      border: 2px dashed #cbd5e1;
+      border-radius: 1rem;
+      padding: 2rem;
+      text-align: center;
+      margin-bottom: 1rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .modal .file-upload-area:hover {
+      border-color: #3b82f6;
+      background: #f8fafc;
+    }
+    .modal input[type="file"] {
+      display: none;
+    }
+    .hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
@@ -265,12 +338,35 @@
   </div>
 </div>
 
+<!-- IMPORT MODAL (reused for public/private) -->
+<div id="importModal" class="modal-overlay hidden">
+  <div class="modal">
+    <button class="modal-close" id="closeModalBtn">&times;</button>
+    <h3 id="modalTitle">Import Key</h3>
+    <div class="file-upload-area" id="fileDropArea">
+      <p>📂 <strong>Click to upload</strong> a .asc or .pgp key file</p>
+      <p style="font-size:0.8rem; color:#64748b;">or drag & drop anywhere in this box</p>
+      <input type="file" id="keyFileInput" accept=".asc,.pgp,.gpg,.txt,.key">
+    </div>
+    <p style="text-align:center; margin:0.5rem 0; color:#64748b;">— or paste armored key below —</p>
+    <textarea id="modalKeyText" placeholder="-----BEGIN PGP PUBLIC KEY BLOCK----- ..."></textarea>
+    <div id="modalPassphraseRow" class="hidden" style="margin-bottom:0.8rem;">
+      <label>Passphrase for private key</label>
+      <input type="password" id="modalPassphrase" placeholder="leave empty if none">
+    </div>
+    <div class="btn-group" style="justify-content: flex-end;">
+      <button id="cancelModalBtn">Cancel</button>
+      <button id="confirmImportBtn" class="primary">✅ Import key</button>
+    </div>
+  </div>
+</div>
+
 <script>
   (function() {
     // ---------- STATE ----------
     let currentPrivateKey = null;   // armored private key string
     let currentPublicKey = null;    // armored public key string
-    let currentPassphrase = null;   // stored for decryption/signing (demo purpose; real apps could ask each time)
+    let currentPassphrase = null;
 
     // DOM elements
     const userIdInput = document.getElementById('userIdInput');
@@ -283,6 +379,21 @@
     const decryptedOutput = document.getElementById('decryptedOutput');
     const signMessageInput = document.getElementById('signMessageInput');
     const signatureOutput = document.getElementById('signatureOutput');
+
+    // Modal elements
+    const importModal = document.getElementById('importModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalKeyText = document.getElementById('modalKeyText');
+    const modalPassphraseRow = document.getElementById('modalPassphraseRow');
+    const modalPassphrase = document.getElementById('modalPassphrase');
+    const keyFileInput = document.getElementById('keyFileInput');
+    const fileDropArea = document.getElementById('fileDropArea');
+    const confirmImportBtn = document.getElementById('confirmImportBtn');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const cancelModalBtn = document.getElementById('cancelModalBtn');
+
+    let importMode = 'public'; // 'public' or 'private'
+    let pendingResolve = null; // for promise-based modal
 
     // Helper: update UI status
     function updateKeyStatus() {
@@ -301,32 +412,138 @@
       }
     }
 
-    // Read armored key from string and return openpgp key object
-    async function readArmoredKey(armoredText) {
-      const trimmed = armoredText.trim();
-      if (!trimmed) throw new Error('Empty key text');
-      // try to read as private or public
-      try {
-        return await openpgp.readPrivateKey({ armoredKey: trimmed });
-      } catch (e) {
-        // maybe it's a public key
-        return await openpgp.readKey({ armoredKey: trimmed });
+    // Show modal and return promise with key text + optional passphrase
+    function showImportModal(mode) {
+      importMode = mode;
+      if (mode === 'private') {
+        modalTitle.textContent = '🔐 Import Private Key';
+        modalPassphraseRow.classList.remove('hidden');
+      } else {
+        modalTitle.textContent = '📥 Import Public Key';
+        modalPassphraseRow.classList.add('hidden');
+      }
+      modalKeyText.value = '';
+      modalPassphrase.value = '';
+      keyFileInput.value = '';
+      importModal.classList.remove('hidden');
+
+      return new Promise((resolve) => {
+        pendingResolve = resolve;
+      });
+    }
+
+    function hideImportModal() {
+      importModal.classList.add('hidden');
+      if (pendingResolve) {
+        pendingResolve(null);
+        pendingResolve = null;
       }
     }
 
-    // Generate new RSA key pair (4096 bit)
-    async function generateKeyPair(userId, passphrase) {
-      const { privateKey, publicKey } = await openpgp.generateKey({
-        type: 'rsa',
-        rsaBits: 4096,
-        userIDs: [{ name: userId, email: userId.includes('<') ? userId.split('<')[1]?.replace('>','') : '' }],
-        passphrase: passphrase || undefined,
-        format: 'armored'
-      });
-      return { privateKeyArmored: privateKey, publicKeyArmored: publicKey };
+    // Confirm import
+    async function handleConfirmImport() {
+      let armoredText = modalKeyText.value.trim();
+      
+      // If file was selected, read it
+      if (keyFileInput.files && keyFileInput.files.length > 0) {
+        try {
+          armoredText = await keyFileInput.files[0].text();
+        } catch (e) {
+          alert('Failed to read file: ' + e.message);
+          return;
+        }
+      }
+
+      if (!armoredText) {
+        alert('Please paste a key or select a file.');
+        return;
+      }
+
+      const pass = importMode === 'private' ? modalPassphrase.value : null;
+      
+      if (pendingResolve) {
+        pendingResolve({ armored: armoredText.trim(), passphrase: pass });
+        pendingResolve = null;
+      }
+      hideImportModal();
     }
 
-    // ----- EVENT LISTENERS -----
+    // File drop handling
+    fileDropArea.addEventListener('click', () => keyFileInput.click());
+    fileDropArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      fileDropArea.style.borderColor = '#3b82f6';
+      fileDropArea.style.background = '#f1f5f9';
+    });
+    fileDropArea.addEventListener('dragleave', () => {
+      fileDropArea.style.borderColor = '#cbd5e1';
+      fileDropArea.style.background = 'transparent';
+    });
+    fileDropArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      fileDropArea.style.borderColor = '#cbd5e1';
+      fileDropArea.style.background = 'transparent';
+      if (e.dataTransfer.files.length > 0) {
+        keyFileInput.files = e.dataTransfer.files;
+      }
+    });
+
+    keyFileInput.addEventListener('change', () => {
+      if (keyFileInput.files.length > 0) {
+        // Optionally auto-read and fill textarea
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          modalKeyText.value = ev.target.result;
+        };
+        reader.readAsText(keyFileInput.files[0]);
+      }
+    });
+
+    confirmImportBtn.addEventListener('click', handleConfirmImport);
+    closeModalBtn.addEventListener('click', hideImportModal);
+    cancelModalBtn.addEventListener('click', hideImportModal);
+
+    // Close modal on overlay click
+    importModal.addEventListener('click', (e) => {
+      if (e.target === importModal) hideImportModal();
+    });
+
+    // ----- Key import triggers -----
+    document.getElementById('importPublicKeyBtn').addEventListener('click', async () => {
+      const result = await showImportModal('public');
+      if (!result) return;
+      try {
+        const key = await openpgp.readKey({ armoredKey: result.armored });
+        currentPublicKey = key.armor();
+        updateKeyStatus();
+        recipientPublicKeyTextarea.value = currentPublicKey;
+        alert('✅ Public key imported.');
+      } catch (e) {
+        alert('Invalid public key: ' + e.message);
+      }
+    });
+
+    document.getElementById('importPrivateKeyBtn').addEventListener('click', async () => {
+      const result = await showImportModal('private');
+      if (!result) return;
+      try {
+        const privKey = await openpgp.readPrivateKey({ armoredKey: result.armored });
+        currentPrivateKey = privKey.armor();
+        try {
+          const pubKey = privKey.toPublic();
+          currentPublicKey = pubKey.armor();
+        } catch (e) {
+          console.warn('Could not extract public key', e);
+        }
+        currentPassphrase = result.passphrase || null;
+        updateKeyStatus();
+        alert('🔐 Private key imported.');
+      } catch (e) {
+        alert('Invalid private key: ' + e.message);
+      }
+    });
+
+    // Generate new RSA key pair
     document.getElementById('generateKeysBtn').addEventListener('click', async () => {
       const userId = userIdInput.value.trim();
       if (!userId) {
@@ -336,14 +553,19 @@
       const passphrase = passphraseInput.value;
       try {
         keyStatusSpan.innerHTML = '⏳ Generating 4096-bit RSA keys...';
-        const { privateKeyArmored, publicKeyArmored } = await generateKeyPair(userId, passphrase);
-        currentPrivateKey = privateKeyArmored;
-        currentPublicKey = publicKeyArmored;
+        const { privateKey: priv, publicKey: pub } = await openpgp.generateKey({
+          type: 'rsa',
+          rsaBits: 4096,
+          userIDs: [{ name: userId, email: userId.includes('<') ? userId.split('<')[1]?.replace('>','') : '' }],
+          passphrase: passphrase || undefined,
+          format: 'armored'
+        });
+        currentPrivateKey = priv;
+        currentPublicKey = pub;
         currentPassphrase = passphrase || null;
         updateKeyStatus();
-        alert('✅ Key pair generated successfully! Remember to export and save your keys.');
-        // Show public key in recipient field for convenience
-        recipientPublicKeyTextarea.value = publicKeyArmored;
+        alert('✅ Key pair generated successfully!');
+        recipientPublicKeyTextarea.value = pub;
       } catch (error) {
         alert('Generation failed: ' + error.message);
         updateKeyStatus();
@@ -352,94 +574,35 @@
 
     // Export public key
     document.getElementById('exportPublicBtn').addEventListener('click', () => {
-      if (!currentPublicKey) {
-        alert('No public key available. Generate or import first.');
-        return;
-      }
+      if (!currentPublicKey) { alert('No public key available.'); return; }
       const blob = new Blob([currentPublicKey], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
-      a.download = 'publickey.asc';
-      a.click();
+      a.href = url; a.download = 'publickey.asc'; a.click();
       URL.revokeObjectURL(url);
     });
 
-    // Export private key (caution)
+    // Export private key
     document.getElementById('exportPrivateBtn').addEventListener('click', () => {
-      if (!currentPrivateKey) {
-        alert('No private key loaded.');
-        return;
-      }
+      if (!currentPrivateKey) { alert('No private key loaded.'); return; }
       const blob = new Blob([currentPrivateKey], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
-      a.download = 'privatekey.asc';
-      a.click();
+      a.href = url; a.download = 'privatekey.asc'; a.click();
       URL.revokeObjectURL(url);
       alert('⚠️ Private key exported. Keep it secret and safe!');
     });
 
-    // Import public key
-    document.getElementById('importPublicKeyBtn').addEventListener('click', async () => {
-      const armored = prompt('Paste the armored public key block:');
-      if (!armored) return;
-      try {
-        const key = await openpgp.readKey({ armoredKey: armored.trim() });
-        currentPublicKey = key.armor();
-        updateKeyStatus();
-        alert('✅ Public key imported.');
-        recipientPublicKeyTextarea.value = currentPublicKey;
-      } catch (e) {
-        alert('Invalid public key: ' + e.message);
-      }
-    });
-
-    // Import private key
-    document.getElementById('importPrivateKeyBtn').addEventListener('click', async () => {
-      const armored = prompt('Paste the armored private key block:');
-      if (!armored) return;
-      try {
-        const privKey = await openpgp.readPrivateKey({ armoredKey: armored.trim() });
-        // Optionally check passphrase? We'll just store it.
-        currentPrivateKey = privKey.armor();
-        // try to derive public key from private
-        try {
-          const pubKey = privKey.toPublic();
-          currentPublicKey = pubKey.armor();
-        } catch (e) {
-          console.warn('Could not extract public key from private', e);
-        }
-        // ask for passphrase if needed later; store empty for now
-        const pass = prompt('Enter passphrase for this private key (leave empty if none):');
-        currentPassphrase = pass || null;
-        updateKeyStatus();
-        alert('🔐 Private key imported. Public key extracted if possible.');
-      } catch (e) {
-        alert('Invalid private key: ' + e.message);
-      }
-    });
-
-    // ----- SIGN (cleartext) -----
+    // Sign cleartext
     document.getElementById('signClearBtn').addEventListener('click', async () => {
-      if (!currentPrivateKey) {
-        alert('❌ Private key required for signing. Generate or import one.');
-        return;
-      }
+      if (!currentPrivateKey) { alert('❌ Private key required for signing.'); return; }
       const message = signMessageInput.value.trim();
-      if (!message) {
-        alert('Enter a message to sign.');
-        return;
-      }
+      if (!message) { alert('Enter a message to sign.'); return; }
       try {
         const privateKey = await openpgp.readPrivateKey({ armoredKey: currentPrivateKey });
         let decryptedKey = privateKey;
-        if (currentPassphrase && privateKey.isDecrypted() === false) {
-          decryptedKey = await openpgp.decryptKey({
-            privateKey: privateKey,
-            passphrase: currentPassphrase
-          });
+        if (currentPassphrase && !privateKey.isDecrypted()) {
+          decryptedKey = await openpgp.decryptKey({ privateKey, passphrase: currentPassphrase });
         }
         const cleartextMessage = await openpgp.createCleartextMessage({ text: message });
         const signed = await openpgp.sign({
@@ -455,90 +618,55 @@
 
     // Verify signature
     document.getElementById('verifySignatureBtn').addEventListener('click', async () => {
-      const signedMessageText = signatureOutput.value.trim();
-      if (!signedMessageText) {
-        alert('Paste a signed message into the signature output field first.');
-        return;
-      }
+      const signedText = signatureOutput.value.trim();
+      if (!signedText) { alert('Paste a signed message into the signature field first.'); return; }
       try {
-        let verificationKey;
+        let verificationKey = null;
         if (currentPublicKey) {
           verificationKey = await openpgp.readKey({ armoredKey: currentPublicKey });
-        } else {
-          // try to extract from signed message? openpgp can verify with embedded key if present.
-          // We'll attempt without explicit key; if fails, ask.
         }
-        let verificationResult;
-        if (verificationKey) {
-          const signedMessage = await openpgp.readCleartextMessage({ cleartextMessage: signedMessageText });
-          verificationResult = await openpgp.verify({
-            message: signedMessage,
-            verificationKeys: verificationKey
-          });
-        } else {
-          // try with no keys (may use key embedded in signature)
-          const signedMessage = await openpgp.readCleartextMessage({ cleartextMessage: signedMessageText });
-          verificationResult = await openpgp.verify({
-            message: signedMessage,
-            verificationKeys: []
-          });
-        }
+        const signedMessage = await openpgp.readCleartextMessage({ cleartextMessage: signedText });
+        const verificationResult = await openpgp.verify({
+          message: signedMessage,
+          verificationKeys: verificationKey ? [verificationKey] : []
+        });
         const { verified, keyID } = verificationResult.signatures[0] || {};
         if (verified) {
-          alert(`✅ Signature verified! Key ID: ${keyID?.toHex?.() || 'unknown'}\nThe message is authentic.`);
+          alert(`✅ Signature verified! Key ID: ${keyID?.toHex?.() || 'unknown'}`);
         } else {
-          alert('❌ Signature verification failed. The message may have been tampered with.');
+          alert('❌ Signature verification failed.');
         }
       } catch (e) {
-        alert('Verification error: ' + e.message + '\nMake sure you have the correct public key loaded.');
+        alert('Verification error: ' + e.message);
       }
     });
 
-    // ----- ENCRYPT -----
+    // Encrypt
     document.getElementById('encryptBtn').addEventListener('click', async () => {
       const recipientArmored = recipientPublicKeyTextarea.value.trim();
-      if (!recipientArmored) {
-        alert('Paste recipient public key first.');
-        return;
-      }
+      if (!recipientArmored) { alert('Paste recipient public key first.'); return; }
       const plaintext = plaintextEncrypt.value.trim();
-      if (!plaintext) {
-        alert('Enter plaintext message to encrypt.');
-        return;
-      }
+      if (!plaintext) { alert('Enter plaintext message.'); return; }
       try {
         const publicKey = await openpgp.readKey({ armoredKey: recipientArmored });
         const message = await openpgp.createMessage({ text: plaintext });
-        const encrypted = await openpgp.encrypt({
-          message,
-          encryptionKeys: publicKey,
-          format: 'armored'
-        });
+        const encrypted = await openpgp.encrypt({ message, encryptionKeys: publicKey, format: 'armored' });
         encryptedOutput.value = encrypted;
       } catch (error) {
         alert('Encryption failed: ' + error.message);
       }
     });
 
-    // ----- DECRYPT -----
+    // Decrypt
     document.getElementById('decryptBtn').addEventListener('click', async () => {
-      if (!currentPrivateKey) {
-        alert('❌ Private key not loaded. Import or generate a key pair.');
-        return;
-      }
+      if (!currentPrivateKey) { alert('❌ Private key not loaded.'); return; }
       const encryptedText = encryptedInput.value.trim();
-      if (!encryptedText) {
-        alert('Paste an encrypted PGP message.');
-        return;
-      }
+      if (!encryptedText) { alert('Paste an encrypted PGP message.'); return; }
       try {
         const privateKey = await openpgp.readPrivateKey({ armoredKey: currentPrivateKey });
         let decryptedKey = privateKey;
         if (currentPassphrase && !privateKey.isDecrypted()) {
-          decryptedKey = await openpgp.decryptKey({
-            privateKey: privateKey,
-            passphrase: currentPassphrase
-          });
+          decryptedKey = await openpgp.decryptKey({ privateKey, passphrase: currentPassphrase });
         }
         const message = await openpgp.readMessage({ armoredMessage: encryptedText });
         const { data: decrypted } = await openpgp.decrypt({
@@ -548,7 +676,7 @@
         });
         decryptedOutput.value = decrypted;
       } catch (error) {
-        alert('Decryption failed: ' + error.message + '\nCheck passphrase or if message is for this key.');
+        alert('Decryption failed: ' + error.message);
       }
     });
 
@@ -559,7 +687,6 @@
       navigator.clipboard.writeText(text).then(() => alert('📋 Copied to clipboard'));
     });
 
-    // Initial status
     updateKeyStatus();
   })();
 </script>
