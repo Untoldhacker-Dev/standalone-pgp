@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <title>🔐 PGP Studio · full‑fledged OpenPGP toolbox</title>
+  <!-- openpgp.js v5.11 – lightweight, auditable, pure JS -->
+  <script src="https://unpkg.com/openpgp@5.11.1/dist/openpgp.min.js">
+  </script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background: #f4f6fb;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem;
+      color: #1e293b;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1100px;
+      width: 100%;
+      background: white;
+      border-radius: 2.5rem;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.08), 0 8px 20px rgba(0,20,40,0.06);
+      padding: 2rem 2rem 2.5rem;
+    }
+    h1 {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-weight: 600;
+      font-size: 2.2rem;
+      margin-bottom: 0.3rem;
+      color: #0f172a;
+      letter-spacing: -0.5px;
+    }
+    .subtitle {
+      color: #475569;
+      margin-bottom: 2rem;
+      border-left: 4px solid #3b82f6;
+      padding-left: 1rem;
+      font-weight: 400;
+      font-size: 1rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      margin-bottom: 2rem;
+    }
+    @media (max-width: 750px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .card {
+      background: #f8fafc;
+      border-radius: 1.5rem;
+      padding: 1.5rem;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.02);
+    }
+    .card h2 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: #1e293b;
+    }
+    textarea, input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 0.8rem 1rem;
+      border-radius: 1rem;
+      border: 1px solid #cbd5e1;
+      background: white;
+      font-size: 0.9rem;
+      font-family: 'Fira Code', 'Cascadia Code', monospace;
+      margin-bottom: 0.8rem;
+      resize: vertical;
+      outline: none;
+      transition: 0.2s;
+    }
+    textarea:focus, input:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.8rem 0 0.5rem;
+    }
+    button {
+      background: white;
+      border: 1px solid #cbd5e1;
+      padding: 0.6rem 1.2rem;
+      border-radius: 2.5rem;
+      font-weight: 500;
+      font-size: 0.85rem;
+      cursor: pointer;
+      background: #ffffff;
+      transition: 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+      color: #1e293b;
+    }
+    button.primary {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: white;
+      font-weight: 500;
+    }
+    button.primary:hover {
+      background: #1e293b;
+    }
+    button:hover {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    button.primary:hover {
+      background: #1e293b;
+      border-color: #1e293b;
+    }
+    .info-badge {
+      background: #dbeafe;
+      color: #1e40af;
+      padding: 0.2rem 0.7rem;
+      border-radius: 1rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    hr {
+      margin: 1.2rem 0;
+      border: 0.5px solid #e2e8f0;
+    }
+    .guide-box {
+      background: #f1f5f9;
+      border-radius: 1rem;
+      padding: 1rem 1.2rem;
+      margin: 1.5rem 0 0.5rem;
+      font-size: 0.9rem;
+      color: #334155;
+      border: 1px solid #d9e2ef;
+    }
+    .guide-box summary {
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 0.5rem;
+      color: #0f172a;
+    }
+    .footer-note {
+      text-align: center;
+      margin-top: 1.5rem;
+      color: #64748b;
+      font-size: 0.8rem;
+    }
+    .key-output {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 1rem;
+      padding: 1rem;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 180px;
+      overflow-y: auto;
+      margin: 0.8rem 0;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🔐 PGP Studio</h1>
+  <div class="subtitle">End‑to‑end encryption · sign · verify · export keys · zero server</div>
+
+  <!-- KEY MANAGEMENT SECTION -->
+  <div class="grid">
+    <div class="card">
+      <h2><span>🛡️</span> Key Management</h2>
+      <label>User ID (name/email)</label>
+      <input type="text" id="userIdInput" placeholder="e.g., Alice <alice@example.com>" value="Alice <alice@example.com>">
+      <label>Passphrase (optional but recommended)</label>
+      <input type="password" id="passphraseInput" placeholder="strong passphrase">
+      <div class="btn-group">
+        <button id="generateKeysBtn" class="primary">✨ Generate new key pair</button>
+        <button id="importPublicKeyBtn">📥 Import public key</button>
+        <button id="importPrivateKeyBtn">🔐 Import private key</button>
+      </div>
+      <div style="margin-top: 0.8rem;">
+        <span class="info-badge" id="keyStatus">⚪ No private key loaded</span>
+      </div>
+      <div style="margin-top: 1rem;">
+        <p style="font-size:0.85rem; font-weight:500;">📤 Export keys:</p>
+        <div class="btn-group">
+          <button id="exportPublicBtn">📄 Public key</button>
+          <button id="exportPrivateBtn">🔒 Private key (armored)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>✍️</span> Sign &amp; Verify</h2>
+      <label>Message to sign (text)</label>
+      <textarea id="signMessageInput" rows="3" placeholder="Write message to sign...">Hello, this is a signed statement.</textarea>
+      <div class="btn-group">
+        <button id="signClearBtn" class="primary">🖊️ Sign (cleartext)</button>
+        <button id="verifySignatureBtn">✅ Verify signature</button>
+      </div>
+      <label style="margin-top:0.5rem;">Signature / signed message</label>
+      <textarea id="signatureOutput" rows="4" placeholder="Signed message or detached signature appears here..."></textarea>
+    </div>
+  </div>
+
+  <!-- ENCRYPT/DECRYPT SECTION -->
+  <div class="grid">
+    <div class="card">
+      <h2><span>🔒</span> Encrypt message</h2>
+      <label>Recipient's public key (armored)</label>
+      <textarea id="recipientPublicKey" rows="4" placeholder="Paste recipient's public key block..."></textarea>
+      <label>Plaintext message</label>
+      <textarea id="plaintextEncrypt" rows="3" placeholder="Secret message to encrypt...">Confidential data.</textarea>
+      <button id="encryptBtn" class="primary" style="width:100%;">🔐 Encrypt (PGP message)</button>
+      <label style="margin-top:0.8rem;">Encrypted output</label>
+      <textarea id="encryptedOutput" rows="4" placeholder="PGP encrypted message appears here..." readonly></textarea>
+    </div>
+    <div class="card">
+      <h2><span>🔓</span> Decrypt &amp; verify</h2>
+      <label>Encrypted PGP message</label>
+      <textarea id="encryptedInput" rows="4" placeholder="Paste PGP encrypted message..."></textarea>
+      <button id="decryptBtn" class="primary" style="width:100%;">🔓 Decrypt (with private key)</button>
+      <label style="margin-top:0.8rem;">Decrypted result</label>
+      <textarea id="decryptedOutput" rows="4" placeholder="Decrypted text will appear..." readonly></textarea>
+      <div class="btn-group" style="margin-top:0.3rem;">
+        <button id="copyDecryptedBtn">📋 Copy result</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HELP & GUIDE -->
+  <details class="guide-box" open>
+    <summary>📘 Quick interactive guide</summary>
+    <ul style="padding-left: 1.2rem; margin-top: 0.4rem;">
+      <li><strong>1. Generate keys</strong> – enter name & passphrase, click "Generate new key pair".</li>
+      <li><strong>2. Export public key</strong> – share with others (they need it to encrypt to you).</li>
+      <li><strong>3. Encrypt:</strong> paste <em>recipient's public key</em> + message → Encrypt.</li>
+      <li><strong>4. Decrypt:</strong> you need your <em>private key loaded</em> (import or generated). Paste encrypted message → Decrypt.</li>
+      <li><strong>5. Sign:</strong> creates a cleartext signed message that anyone can verify with your public key.</li>
+      <li><strong>6. Verify:</strong> paste signed message → verify signature authenticity.</li>
+      <li>🔒 Everything stays in your browser. No data is sent anywhere.</li>
+    </ul>
+  </details>
+  <div class="footer-note">
+    ⚡ powered by OpenPGP.js v5 · standalone · air-gap ready
+  </div>
+</div>
+
+<script>
+  (function() {
+    // ---------- STATE ----------
+    let currentPrivateKey = null;   // armored private key string
+    let currentPublicKey = null;    // armored public key string
+    let currentPassphrase = null;   // stored for decryption/signing (demo purpose; real apps could ask each time)
+
+    // DOM elements
+    const userIdInput = document.getElementById('userIdInput');
+    const passphraseInput = document.getElementById('passphraseInput');
+    const keyStatusSpan = document.getElementById('keyStatus');
+    const recipientPublicKeyTextarea = document.getElementById('recipientPublicKey');
+    const plaintextEncrypt = document.getElementById('plaintextEncrypt');
+    const encryptedOutput = document.getElementById('encryptedOutput');
+    const encryptedInput = document.getElementById('encryptedInput');
+    const decryptedOutput = document.getElementById('decryptedOutput');
+    const signMessageInput = document.getElementById('signMessageInput');
+    const signatureOutput = document.getElementById('signatureOutput');
+
+    // Helper: update UI status
+    function updateKeyStatus() {
+      if (currentPrivateKey && currentPublicKey) {
+        keyStatusSpan.innerHTML = '🟢 Keys loaded (private + public)';
+        keyStatusSpan.style.background = '#dcfce7'; keyStatusSpan.style.color = '#166534';
+      } else if (currentPublicKey && !currentPrivateKey) {
+        keyStatusSpan.innerHTML = '🟡 Public key only (cannot decrypt/sign)';
+        keyStatusSpan.style.background = '#fef9c3'; keyStatusSpan.style.color = '#854d0e';
+      } else if (!currentPublicKey && currentPrivateKey) {
+        keyStatusSpan.innerHTML = '🟠 Private key present (missing public)';
+        keyStatusSpan.style.background = '#ffedd5'; keyStatusSpan.style.color = '#9a3412';
+      } else {
+        keyStatusSpan.innerHTML = '⚪ No key loaded';
+        keyStatusSpan.style.background = '#dbeafe'; keyStatusSpan.style.color = '#1e40af';
+      }
+    }
+
+    // Read armored key from string and return openpgp key object
+    async function readArmoredKey(armoredText) {
+      const trimmed = armoredText.trim();
+      if (!trimmed) throw new Error('Empty key text');
+      // try to read as private or public
+      try {
+        return await openpgp.readPrivateKey({ armoredKey: trimmed });
+      } catch (e) {
+        // maybe it's a public key
+        return await openpgp.readKey({ armoredKey: trimmed });
+      }
+    }
+
+    // Generate new RSA key pair (4096 bit)
+    async function generateKeyPair(userId, passphrase) {
+      const { privateKey, publicKey } = await openpgp.generateKey({
+        type: 'rsa',
+        rsaBits: 4096,
+        userIDs: [{ name: userId, email: userId.includes('<') ? userId.split('<')[1]?.replace('>','') : '' }],
+        passphrase: passphrase || undefined,
+        format: 'armored'
+      });
+      return { privateKeyArmored: privateKey, publicKeyArmored: publicKey };
+    }
+
+    // ----- EVENT LISTENERS -----
+    document.getElementById('generateKeysBtn').addEventListener('click', async () => {
+      const userId = userIdInput.value.trim();
+      if (!userId) {
+        alert('Please enter a User ID (e.g., "Alice <alice@example.com>")');
+        return;
+      }
+      const passphrase = passphraseInput.value;
+      try {
+        keyStatusSpan.innerHTML = '⏳ Generating 4096-bit RSA keys...';
+        const { privateKeyArmored, publicKeyArmored } = await generateKeyPair(userId, passphrase);
+        currentPrivateKey = privateKeyArmored;
+        currentPublicKey = publicKeyArmored;
+        currentPassphrase = passphrase || null;
+        updateKeyStatus();
+        alert('✅ Key pair generated successfully! Remember to export and save your keys.');
+        // Show public key in recipient field for convenience
+        recipientPublicKeyTextarea.value = publicKeyArmored;
+      } catch (error) {
+        alert('Generation failed: ' + error.message);
+        updateKeyStatus();
+      }
+    });
+
+    // Export public key
+    document.getElementById('exportPublicBtn').addEventListener('click', () => {
+      if (!currentPublicKey) {
+        alert('No public key available. Generate or import first.');
+        return;
+      }
+      const blob = new Blob([currentPublicKey], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'publickey.asc';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Export private key (caution)
+    document.getElementById('exportPrivateBtn').addEventListener('click', () => {
+      if (!currentPrivateKey) {
+        alert('No private key loaded.');
+        return;
+      }
+      const blob = new Blob([currentPrivateKey], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'privatekey.asc';
+      a.click();
+      URL.revokeObjectURL(url);
+      alert('⚠️ Private key exported. Keep it secret and safe!');
+    });
+
+    // Import public key
+    document.getElementById('importPublicKeyBtn').addEventListener('click', async () => {
+      const armored = prompt('Paste the armored public key block:');
+      if (!armored) return;
+      try {
+        const key = await openpgp.readKey({ armoredKey: armored.trim() });
+        currentPublicKey = key.armor();
+        updateKeyStatus();
+        alert('✅ Public key imported.');
+        recipientPublicKeyTextarea.value = currentPublicKey;
+      } catch (e) {
+        alert('Invalid public key: ' + e.message);
+      }
+    });
+
+    // Import private key
+    document.getElementById('importPrivateKeyBtn').addEventListener('click', async () => {
+      const armored = prompt('Paste the armored private key block:');
+      if (!armored) return;
+      try {
+        const privKey = await openpgp.readPrivateKey({ armoredKey: armored.trim() });
+        // Optionally check passphrase? We'll just store it.
+        currentPrivateKey = privKey.armor();
+        // try to derive public key from private
+        try {
+          const pubKey = privKey.toPublic();
+          currentPublicKey = pubKey.armor();
+        } catch (e) {
+          console.warn('Could not extract public key from private', e);
+        }
+        // ask for passphrase if needed later; store empty for now
+        const pass = prompt('Enter passphrase for this private key (leave empty if none):');
+        currentPassphrase = pass || null;
+        updateKeyStatus();
+        alert('🔐 Private key imported. Public key extracted if possible.');
+      } catch (e) {
+        alert('Invalid private key: ' + e.message);
+      }
+    });
+
+    // ----- SIGN (cleartext) -----
+    document.getElementById('signClearBtn').addEventListener('click', async () => {
+      if (!currentPrivateKey) {
+        alert('❌ Private key required for signing. Generate or import one.');
+        return;
+      }
+      const message = signMessageInput.value.trim();
+      if (!message) {
+        alert('Enter a message to sign.');
+        return;
+      }
+      try {
+        const privateKey = await openpgp.readPrivateKey({ armoredKey: currentPrivateKey });
+        let decryptedKey = privateKey;
+        if (currentPassphrase && privateKey.isDecrypted() === false) {
+          decryptedKey = await openpgp.decryptKey({
+            privateKey: privateKey,
+            passphrase: currentPassphrase
+          });
+        }
+        const cleartextMessage = await openpgp.createCleartextMessage({ text: message });
+        const signed = await openpgp.sign({
+          message: cleartextMessage,
+          signingKeys: decryptedKey,
+          format: 'armored'
+        });
+        signatureOutput.value = signed;
+      } catch (error) {
+        alert('Signing failed: ' + error.message);
+      }
+    });
+
+    // Verify signature
+    document.getElementById('verifySignatureBtn').addEventListener('click', async () => {
+      const signedMessageText = signatureOutput.value.trim();
+      if (!signedMessageText) {
+        alert('Paste a signed message into the signature output field first.');
+        return;
+      }
+      try {
+        let verificationKey;
+        if (currentPublicKey) {
+          verificationKey = await openpgp.readKey({ armoredKey: currentPublicKey });
+        } else {
+          // try to extract from signed message? openpgp can verify with embedded key if present.
+          // We'll attempt without explicit key; if fails, ask.
+        }
+        let verificationResult;
+        if (verificationKey) {
+          const signedMessage = await openpgp.readCleartextMessage({ cleartextMessage: signedMessageText });
+          verificationResult = await openpgp.verify({
+            message: signedMessage,
+            verificationKeys: verificationKey
+          });
+        } else {
+          // try with no keys (may use key embedded in signature)
+          const signedMessage = await openpgp.readCleartextMessage({ cleartextMessage: signedMessageText });
+          verificationResult = await openpgp.verify({
+            message: signedMessage,
+            verificationKeys: []
+          });
+        }
+        const { verified, keyID } = verificationResult.signatures[0] || {};
+        if (verified) {
+          alert(`✅ Signature verified! Key ID: ${keyID?.toHex?.() || 'unknown'}\nThe message is authentic.`);
+        } else {
+          alert('❌ Signature verification failed. The message may have been tampered with.');
+        }
+      } catch (e) {
+        alert('Verification error: ' + e.message + '\nMake sure you have the correct public key loaded.');
+      }
+    });
+
+    // ----- ENCRYPT -----
+    document.getElementById('encryptBtn').addEventListener('click', async () => {
+      const recipientArmored = recipientPublicKeyTextarea.value.trim();
+      if (!recipientArmored) {
+        alert('Paste recipient public key first.');
+        return;
+      }
+      const plaintext = plaintextEncrypt.value.trim();
+      if (!plaintext) {
+        alert('Enter plaintext message to encrypt.');
+        return;
+      }
+      try {
+        const publicKey = await openpgp.readKey({ armoredKey: recipientArmored });
+        const message = await openpgp.createMessage({ text: plaintext });
+        const encrypted = await openpgp.encrypt({
+          message,
+          encryptionKeys: publicKey,
+          format: 'armored'
+        });
+        encryptedOutput.value = encrypted;
+      } catch (error) {
+        alert('Encryption failed: ' + error.message);
+      }
+    });
+
+    // ----- DECRYPT -----
+    document.getElementById('decryptBtn').addEventListener('click', async () => {
+      if (!currentPrivateKey) {
+        alert('❌ Private key not loaded. Import or generate a key pair.');
+        return;
+      }
+      const encryptedText = encryptedInput.value.trim();
+      if (!encryptedText) {
+        alert('Paste an encrypted PGP message.');
+        return;
+      }
+      try {
+        const privateKey = await openpgp.readPrivateKey({ armoredKey: currentPrivateKey });
+        let decryptedKey = privateKey;
+        if (currentPassphrase && !privateKey.isDecrypted()) {
+          decryptedKey = await openpgp.decryptKey({
+            privateKey: privateKey,
+            passphrase: currentPassphrase
+          });
+        }
+        const message = await openpgp.readMessage({ armoredMessage: encryptedText });
+        const { data: decrypted } = await openpgp.decrypt({
+          message,
+          decryptionKeys: decryptedKey,
+          format: 'text'
+        });
+        decryptedOutput.value = decrypted;
+      } catch (error) {
+        alert('Decryption failed: ' + error.message + '\nCheck passphrase or if message is for this key.');
+      }
+    });
+
+    // Copy decrypted
+    document.getElementById('copyDecryptedBtn').addEventListener('click', () => {
+      const text = decryptedOutput.value;
+      if (!text) { alert('Nothing to copy'); return; }
+      navigator.clipboard.writeText(text).then(() => alert('📋 Copied to clipboard'));
+    });
+
+    // Initial status
+    updateKeyStatus();
+
+    // Optional: prefill recipient field when public key changes
+    // Simple convenience: after generate/import we set it, but we can also sync on demand.
+  })();
+</script>
+</body>
+</html>
